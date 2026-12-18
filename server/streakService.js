@@ -10,18 +10,18 @@ import {
  * Reconciles streak failures, 11:59 PM archiving, and today's streak state for a user.
  * Returns the updated user record.
  */
-export function reconcileUserState(userId, now = new Date()) {
+export async function reconcileUserState(userId, now = new Date()) {
   const todayStr = getLocalDateStr(now);
   const yesterdayStr = getPreviousDateStr(todayStr);
   const cutoffDate = getCutoffDateStr(now);
   const nowIso = now.toISOString();
 
-  runTransaction(() => {
-    let user = queryOne('SELECT * FROM users WHERE id = ?', [userId]);
+  await runTransaction(async () => {
+    let user = await queryOne('SELECT * FROM users WHERE id = ?', [userId]);
     if (!user) return;
 
     // 1. Check for any dates <= cutoffDate that still have incomplete tasks
-    const failedDates = queryAll(
+    const failedDates = await queryAll(
       `SELECT DISTINCT due_date
        FROM tasks
        WHERE user_id = ? AND due_date <= ? AND is_done = 0 AND archived = 0`,
@@ -30,12 +30,12 @@ export function reconcileUserState(userId, now = new Date()) {
 
     let streakBroken = false;
     for (const row of failedDates) {
-      const existingFail = queryOne(
+      const existingFail = await queryOne(
         'SELECT id FROM daily_streak_failures WHERE user_id = ? AND fail_date = ?',
         [userId, row.due_date]
       );
       if (!existingFail) {
-        execute(
+        await execute(
           'INSERT INTO daily_streak_failures (user_id, fail_date, recorded_at) VALUES (?, ?, ?)',
           [userId, row.due_date, nowIso],
           { persist: false }
@@ -48,24 +48,23 @@ export function reconcileUserState(userId, now = new Date()) {
     if (
       user.last_streak_date &&
       user.last_streak_date < yesterdayStr &&
-      user.streak_count > 0
+      Number(user.streak_count) > 0
     ) {
       streakBroken = true;
     }
 
-    // If cutoffDate is today (>= 11:59 PM) and user had tasks today that failed,
-    // or if they hadn't completed today and yesterday was already before cutoff
+    // If cutoffDate is today (>= 11:59 PM) and user didn't complete today
     if (
       isAtOrAfter1159PM(now) &&
       user.last_streak_date &&
       user.last_streak_date < todayStr &&
-      user.streak_count > 0
+      Number(user.streak_count) > 0
     ) {
       streakBroken = true;
     }
 
     if (streakBroken) {
-      execute(
+      await execute(
         `UPDATE users
          SET streak_count = 0,
              last_streak_date = NULL,
@@ -75,11 +74,11 @@ export function reconcileUserState(userId, now = new Date()) {
         [userId],
         { persist: false }
       );
-      user = queryOne('SELECT * FROM users WHERE id = ?', [userId]);
+      user = await queryOne('SELECT * FROM users WHERE id = ?', [userId]);
     }
 
     // 2. Archive done tasks whose date's 11:59 PM cutoff has passed
-    execute(
+    await execute(
       `UPDATE tasks
        SET archived = 1, archived_at = ?
        WHERE user_id = ? AND is_done = 1 AND archived = 0 AND due_date <= ?`,
@@ -88,7 +87,7 @@ export function reconcileUserState(userId, now = new Date()) {
     );
 
     // 3. Re-evaluate today's streak credit
-    const todayCounts = queryOne(
+    const todayCounts = await queryOne(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN is_done = 0 THEN 1 ELSE 0 END) AS pending
        FROM tasks
@@ -96,19 +95,20 @@ export function reconcileUserState(userId, now = new Date()) {
       [userId, todayStr]
     );
 
-    const totalToday = todayCounts?.total || 0;
-    const pendingToday = todayCounts?.pending || 0;
+    const totalToday = Number(todayCounts?.total || 0);
+    const pendingToday = Number(todayCounts?.pending || 0);
 
     if (totalToday > 0 && pendingToday === 0) {
-      // Only award today's streak if we haven't already failed today at 23:59
-      const failedToday = queryOne(
+      const failedToday = await queryOne(
         'SELECT id FROM daily_streak_failures WHERE user_id = ? AND fail_date = ?',
         [userId, todayStr]
       );
       if (!failedToday && user.last_streak_date !== todayStr) {
         const nextStreak =
-          user.last_streak_date === yesterdayStr ? user.streak_count + 1 : 1;
-        execute(
+          user.last_streak_date === yesterdayStr
+            ? Number(user.streak_count) + 1
+            : 1;
+        await execute(
           `UPDATE users
            SET prev_streak_count = ?,
                prev_last_streak_date = ?,
@@ -116,7 +116,7 @@ export function reconcileUserState(userId, now = new Date()) {
                last_streak_date = ?
            WHERE id = ?`,
           [
-            user.streak_count,
+            Number(user.streak_count),
             user.last_streak_date,
             nextStreak,
             todayStr,
@@ -126,14 +126,17 @@ export function reconcileUserState(userId, now = new Date()) {
         );
       }
     } else {
-      // Today is not 100% done; if today previously earned credit, revert it
       if (user.last_streak_date === todayStr) {
-        execute(
+        await execute(
           `UPDATE users
            SET streak_count = ?,
                last_streak_date = ?
            WHERE id = ?`,
-          [user.prev_streak_count || 0, user.prev_last_streak_date || null, userId],
+          [
+            Number(user.prev_streak_count || 0),
+            user.prev_last_streak_date || null,
+            userId,
+          ],
           { persist: false }
         );
       }
@@ -143,23 +146,23 @@ export function reconcileUserState(userId, now = new Date()) {
   return queryOne('SELECT * FROM users WHERE id = ?', [userId]);
 }
 
-export function reconcileAllUsers(now = new Date()) {
-  const users = queryAll('SELECT id FROM users');
+export async function reconcileAllUsers(now = new Date()) {
+  const users = await queryAll('SELECT id FROM users');
   for (const u of users) {
-    reconcileUserState(u.id, now);
+    await reconcileUserState(u.id, now);
   }
 }
 
-export function getDayCompletionSummary(userId, dateStr) {
-  const row = queryOne(
+export async function getDayCompletionSummary(userId, dateStr) {
+  const row = await queryOne(
     `SELECT COUNT(*) AS total,
             SUM(CASE WHEN is_done = 1 THEN 1 ELSE 0 END) AS done
      FROM tasks
      WHERE user_id = ? AND due_date = ?`,
     [userId, dateStr]
   );
-  const total = row?.total || 0;
-  const done = row?.done || 0;
+  const total = Number(row?.total || 0);
+  const done = Number(row?.done || 0);
   return {
     total,
     done,

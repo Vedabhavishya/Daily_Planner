@@ -7,18 +7,20 @@ import {
   formatReadableDate,
 } from './timeUtils.js';
 
-export function getSmtpConfig() {
-  const dbRow = queryOne('SELECT * FROM smtp_settings WHERE id = 1');
+export async function getSmtpConfig() {
+  const dbRow = await queryOne('SELECT * FROM smtp_settings WHERE id = 1');
   const host = dbRow?.host || process.env.SMTP_HOST || '';
   const port = Number(dbRow?.port || process.env.SMTP_PORT || 587);
-  const secure =
-    dbRow?.host
-      ? Boolean(dbRow.secure)
-      : process.env.SMTP_SECURE === 'true';
-  const user = dbRow?.user || process.env.SMTP_USER || '';
+  const secure = dbRow?.host
+    ? Boolean(dbRow.secure)
+    : process.env.SMTP_SECURE === 'true';
+  const user = dbRow?.user_name || process.env.SMTP_USER || '';
   const pass = dbRow?.pass || process.env.SMTP_PASS || '';
   const fromEmail =
-    dbRow?.from_email || process.env.SMTP_FROM || user || 'noreply@scheduletracker.local';
+    dbRow?.from_email ||
+    process.env.SMTP_FROM ||
+    user ||
+    'noreply@scheduletracker.local';
 
   return {
     configured: Boolean(host && user && pass),
@@ -97,8 +99,12 @@ function buildPendingEmailContent(user, targetDate, pendingTasks) {
   };
 }
 
-export async function sendPendingTasksEmail(user, targetDate, { isTest = false } = {}) {
-  const tasks = queryAll(
+export async function sendPendingTasksEmail(
+  user,
+  targetDate,
+  { isTest = false } = {}
+) {
+  const tasks = await queryAll(
     `SELECT * FROM tasks
      WHERE user_id = ? AND due_date = ? AND is_done = 0 AND archived = 0
      ORDER BY id ASC`,
@@ -110,7 +116,7 @@ export async function sendPendingTasksEmail(user, targetDate, { isTest = false }
   }
 
   for (const task of tasks) {
-    task.subtasks = queryAll(
+    task.subtasks = await queryAll(
       'SELECT * FROM subtasks WHERE task_id = ? ORDER BY sort_order ASC, id ASC',
       [task.id]
     );
@@ -121,7 +127,7 @@ export async function sendPendingTasksEmail(user, targetDate, { isTest = false }
     targetDate,
     tasks
   );
-  const smtp = getSmtpConfig();
+  const smtp = await getSmtpConfig();
   const nowIso = new Date().toISOString();
 
   let status = 'simulated';
@@ -153,7 +159,7 @@ export async function sendPendingTasksEmail(user, targetDate, { isTest = false }
     }
   }
 
-  const insertRes = execute(
+  const insertRes = await execute(
     `INSERT INTO email_logs
      (user_id, target_date, recipient_email, subject, body_text, body_html, status, info, sent_at, is_test)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -183,20 +189,24 @@ export async function sendPendingTasksEmail(user, targetDate, { isTest = false }
   };
 }
 
-export async function process11PMReminders(now = new Date()) {
-  if (!isAtOrAfter11PM(now) || isAtOrAfter1159PM(now)) {
-    return;
+export async function process11PMReminders(now = new Date(), { force = false } = {}) {
+  if (!force && (!isAtOrAfter11PM(now) || isAtOrAfter1159PM(now))) {
+    return { skipped: true, reason: 'Outside 11:00 PM reminder window.' };
   }
   const todayStr = getLocalDateStr(now);
-  const users = queryAll('SELECT * FROM users');
+  const users = await queryAll('SELECT * FROM users');
+  let sentCount = 0;
 
   for (const user of users) {
-    const alreadySent = queryOne(
+    const alreadySent = await queryOne(
       'SELECT id FROM email_logs WHERE user_id = ? AND target_date = ? AND is_test = 0',
       [user.id, todayStr]
     );
     if (alreadySent) continue;
 
-    await sendPendingTasksEmail(user, todayStr, { isTest: false });
+    const res = await sendPendingTasksEmail(user, todayStr, { isTest: false });
+    if (!res.skipped) sentCount += 1;
   }
+
+  return { ok: true, targetDate: todayStr, sentCount };
 }
