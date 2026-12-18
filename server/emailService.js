@@ -13,7 +13,9 @@ export async function getSmtpConfig() {
   const port = Number(dbRow?.port || process.env.SMTP_PORT || 587);
   const secure = dbRow?.host
     ? Boolean(dbRow.secure)
-    : process.env.SMTP_SECURE === 'true';
+    : process.env.SMTP_SECURE !== undefined
+    ? process.env.SMTP_SECURE === 'true'
+    : port === 465;
   const user = dbRow?.user_name || process.env.SMTP_USER || '';
   const pass = dbRow?.pass || process.env.SMTP_PASS || '';
   const fromEmail =
@@ -99,10 +101,23 @@ function buildPendingEmailContent(user, targetDate, pendingTasks) {
   };
 }
 
+function createSmtpTransporter(smtp) {
+  if (!smtp.configured) return null;
+  return nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: {
+      user: smtp.user,
+      pass: smtp.pass,
+    },
+  });
+}
+
 export async function sendPendingTasksEmail(
   user,
   targetDate,
-  { isTest = false } = {}
+  { isTest = false, smtpConfig = null, transporter = null } = {}
 ) {
   const tasks = await queryAll(
     `SELECT * FROM tasks
@@ -127,24 +142,16 @@ export async function sendPendingTasksEmail(
     targetDate,
     tasks
   );
-  const smtp = await getSmtpConfig();
+  const smtp = smtpConfig || (await getSmtpConfig());
+  const activeTransporter = transporter || createSmtpTransporter(smtp);
   const nowIso = new Date().toISOString();
 
   let status = 'simulated';
   let info = 'SMTP not configured — email logged locally in Email History.';
 
-  if (smtp.configured) {
+  if (smtp.configured && activeTransporter) {
     try {
-      const transporter = nodemailer.createTransport({
-        host: smtp.host,
-        port: smtp.port,
-        secure: smtp.secure,
-        auth: {
-          user: smtp.user,
-          pass: smtp.pass,
-        },
-      });
-      const res = await transporter.sendMail({
+      const res = await activeTransporter.sendMail({
         from: smtp.fromEmail,
         to: user.email,
         subject,
@@ -194,19 +201,49 @@ export async function process11PMReminders(now = new Date(), { force = false } =
     return { skipped: true, reason: 'Outside 11:00 PM reminder window.' };
   }
   const todayStr = getLocalDateStr(now);
-  const users = await queryAll('SELECT * FROM users');
+  const users = await queryAll('SELECT * FROM users ORDER BY id ASC');
+  const smtpConfig = await getSmtpConfig();
+  const transporter = createSmtpTransporter(smtpConfig);
+
   let sentCount = 0;
+  let simulatedCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
 
   for (const user of users) {
     const alreadySent = await queryOne(
-      'SELECT id FROM email_logs WHERE user_id = ? AND target_date = ? AND is_test = 0',
+      `SELECT id FROM email_logs
+       WHERE user_id = ? AND target_date = ? AND is_test = 0 AND status IN ('sent', 'simulated')`,
       [user.id, todayStr]
     );
-    if (alreadySent) continue;
+    if (alreadySent) {
+      skippedCount += 1;
+      continue;
+    }
 
-    const res = await sendPendingTasksEmail(user, todayStr, { isTest: false });
-    if (!res.skipped) sentCount += 1;
+    const res = await sendPendingTasksEmail(user, todayStr, {
+      isTest: false,
+      smtpConfig,
+      transporter,
+    });
+    if (res.skipped) {
+      skippedCount += 1;
+    } else if (res.status === 'sent') {
+      sentCount += 1;
+    } else if (res.status === 'simulated') {
+      simulatedCount += 1;
+    } else {
+      failedCount += 1;
+    }
   }
 
-  return { ok: true, targetDate: todayStr, sentCount };
+  return {
+    ok: true,
+    targetDate: todayStr,
+    totalUsers: users.length,
+    sentCount,
+    simulatedCount,
+    skippedCount,
+    failedCount,
+  };
 }
