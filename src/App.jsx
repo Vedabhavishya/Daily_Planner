@@ -5,7 +5,6 @@ import {
   ListTodo,
   CheckSquare,
   ArrowUpDown,
-  Clock,
   Sparkles,
 } from 'lucide-react';
 import { api } from './api';
@@ -320,12 +319,6 @@ export default function App() {
                     }`}
                     style={{ width: `${todayProgressPct}%` }}
                   />
-                </div>
-                <div className="progress-meta">
-                  <span>
-                    <Clock size={12} /> 11:00 PM email reminder if pending •
-                    11:59 PM streak cutoff &amp; archive
-                  </span>
                 </div>
               </div>
             )}
