@@ -118,6 +118,14 @@ function createSmtpTransporter(smtp) {
   });
 }
 
+function isReservedTestEmail(email) {
+  const lower = String(email || '').trim().toLowerCase();
+  return (
+    /@example\.(com|org|net)$/i.test(lower) ||
+    /\.(test|invalid|localhost)$/i.test(lower)
+  );
+}
+
 export async function sendPendingTasksEmail(
   user,
   targetDate,
@@ -147,11 +155,16 @@ export async function sendPendingTasksEmail(
     tasks
   );
   const smtp = smtpConfig || (await getSmtpConfig());
-  const activeTransporter = transporter || createSmtpTransporter(smtp);
+  const skipRealSmtp =
+    process.env.DISABLE_EMAIL_SEND === 'true' || isReservedTestEmail(user.email);
+  const activeTransporter =
+    !skipRealSmtp ? transporter || createSmtpTransporter(smtp) : null;
   const nowIso = new Date().toISOString();
 
   let status = 'simulated';
-  let info = 'SMTP not configured — email logged locally in Email History.';
+  let info = skipRealSmtp
+    ? 'Simulated (test mode / reserved test domain).'
+    : 'SMTP not configured — email logged locally in Email History.';
 
   if (smtp.configured && activeTransporter) {
     try {
