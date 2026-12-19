@@ -15,7 +15,7 @@
   "crons": [
     {
       "path": "/api/cron/reminders",
-      "schedule": "30 9 * * *"
+      "schedule": "25 17 * * *"
     },
     {
       "path": "/api/cron/rollover",
