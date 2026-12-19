@@ -44,6 +44,8 @@ export default function EmailModal({ user, todayStr, onClose }) {
       const res = await api.sendTestEmail(user.id, todayStr);
       if (res.skipped) {
         setStatusMsg(res.reason);
+      } else if (res.status === 'failed') {
+        setErrorMsg(`Failed to send email: ${res.info || 'Unknown SMTP error'}`);
       } else {
         setStatusMsg(
           res.status === 'sent'
@@ -204,8 +206,8 @@ export default function EmailModal({ user, todayStr, onClose }) {
                 <div className="field-group">
                   <label className="field-label">From Email</label>
                   <input
-                    type="email"
-                    placeholder="your@gmail.com"
+                    type="text"
+                    placeholder="DaySpark <your@gmail.com>"
                     value={fromEmail}
                     onChange={(e) => setFromEmail(e.target.value)}
                     className="text-input compact"
@@ -251,6 +253,9 @@ export default function EmailModal({ user, todayStr, onClose }) {
                       To: {log.recipient_email} • For Date: {log.target_date} •{' '}
                       {new Date(log.sent_at).toLocaleString()}
                     </div>
+                    {log.info && (
+                      <div className="email-log-meta">{log.info}</div>
+                    )}
                     <pre className="email-log-preview">{log.body_text}</pre>
                   </div>
                 ))}

@@ -9,20 +9,24 @@ import {
 
 export async function getSmtpConfig() {
   const dbRow = await queryOne('SELECT * FROM smtp_settings WHERE id = 1');
-  const host = dbRow?.host || process.env.SMTP_HOST || '';
+  const host = String(dbRow?.host || process.env.SMTP_HOST || '').trim();
   const port = Number(dbRow?.port || process.env.SMTP_PORT || 587);
   const secure = dbRow?.host
     ? Boolean(dbRow.secure)
     : process.env.SMTP_SECURE !== undefined
     ? process.env.SMTP_SECURE === 'true'
     : port === 465;
-  const user = dbRow?.user_name || process.env.SMTP_USER || '';
-  const pass = dbRow?.pass || process.env.SMTP_PASS || '';
-  const fromEmail =
+  const user = String(dbRow?.user_name || process.env.SMTP_USER || '').trim();
+  const rawPass = String(dbRow?.pass || process.env.SMTP_PASS || '').trim();
+  const pass = host.toLowerCase().includes('gmail.com')
+    ? rawPass.replace(/\s+/g, '')
+    : rawPass;
+  const fromEmail = String(
     dbRow?.from_email ||
-    process.env.SMTP_FROM ||
-    user ||
-    'noreply@scheduletracker.local';
+      process.env.SMTP_FROM ||
+      user ||
+      'noreply@scheduletracker.local'
+  ).trim();
 
   return {
     configured: Boolean(host && user && pass),
