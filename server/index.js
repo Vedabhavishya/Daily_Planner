@@ -572,43 +572,7 @@ app.get(
     return res.json({
       logs,
       smtpConfigured: smtp.configured,
-      smtpHost: smtp.host,
-      smtpPort: smtp.port,
-      smtpSecure: smtp.secure,
-      smtpUser: smtp.user,
-      smtpFrom: smtp.fromEmail,
     });
-  })
-);
-
-app.post(
-  '/api/smtp',
-  asyncHandler(async (req, res) => {
-    const host = String(req.body?.host || '').trim();
-    const port = Number(req.body?.port || 587);
-    const secure = req.body?.secure ? 1 : 0;
-    const user = String(req.body?.user || '').trim();
-    const pass = String(req.body?.pass || '').trim();
-    const fromEmail = String(req.body?.fromEmail || '').trim();
-
-    const existing = await queryOne('SELECT * FROM smtp_settings WHERE id = 1');
-    const finalPass = pass || existing?.pass || '';
-
-    await execute(
-      `INSERT INTO smtp_settings (id, host, port, secure, user_name, pass, from_email)
-       VALUES (1, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         host = excluded.host,
-         port = excluded.port,
-         secure = excluded.secure,
-         user_name = excluded.user_name,
-         pass = excluded.pass,
-         from_email = excluded.from_email`,
-      [host, port, secure, user, finalPass, fromEmail]
-    );
-
-    const smtp = await getSmtpConfig();
-    return res.json({ ok: true, smtpConfigured: smtp.configured });
   })
 );
 

@@ -72,10 +72,4 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ userId, targetDate }),
     }),
-
-  saveSmtp: (settings) =>
-    request('/api/smtp', {
-      method: 'POST',
-      body: JSON.stringify(settings),
-    }),
 };
