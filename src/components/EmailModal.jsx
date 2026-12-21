@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { X, Mail, Send, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Mail, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '../api';
 
-export default function EmailModal({ user, todayStr, onClose }) {
+export default function EmailModal({ user, onClose }) {
   const [logs, setLogs] = useState([]);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [loadingTest, setLoadingTest] = useState(false);
 
   async function loadEmailData() {
     try {
@@ -22,31 +20,6 @@ export default function EmailModal({ user, todayStr, onClose }) {
   useEffect(() => {
     loadEmailData();
   }, [user.id]);
-
-  async function handleSendTest() {
-    setLoadingTest(true);
-    setStatusMsg('');
-    setErrorMsg('');
-    try {
-      const res = await api.sendTestEmail(user.id, todayStr);
-      if (res.skipped) {
-        setStatusMsg(res.reason);
-      } else if (res.status === 'failed') {
-        setErrorMsg(`Failed to send email: ${res.info || 'Unknown SMTP error'}`);
-      } else {
-        setStatusMsg(
-          res.status === 'sent'
-            ? `Email delivered to ${res.recipientEmail}!`
-            : `Reminder preview generated for ${res.pendingCount} pending task(s) (see history below).`
-        );
-      }
-      await loadEmailData();
-    } catch (err) {
-      setErrorMsg(err.message);
-    } finally {
-      setLoadingTest(false);
-    }
-  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -76,9 +49,9 @@ export default function EmailModal({ user, todayStr, onClose }) {
             <div>
               <strong>Automatic Daily Check at 11:00 PM</strong>
               <p>
-                If any task for today is still pending at 11:00 PM, an email
-                listing all pending tasks is automatically sent to{' '}
-                <code>{user.email}</code>.
+                Every day at 11:00 PM, if you have any pending tasks scheduled
+                for that day, a reminder email listing them is automatically
+                sent to <code>{user.email}</code>.
               </p>
             </div>
             <div className="email-status-chip">
@@ -94,31 +67,14 @@ export default function EmailModal({ user, todayStr, onClose }) {
             </div>
           </div>
 
-          <div className="email-actions-bar">
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={handleSendTest}
-              disabled={loadingTest}
-            >
-              <Send size={15} />
-              <span>
-                {loadingTest
-                  ? 'Sending...'
-                  : "Send Test Reminder for Today's Pending Tasks"}
-              </span>
-            </button>
-          </div>
-
-          {statusMsg && <div className="form-success">{statusMsg}</div>}
           {errorMsg && <div className="form-error">{errorMsg}</div>}
 
           <div className="email-logs-section">
             <h3>Reminder History</h3>
             {logs.length === 0 ? (
               <p className="muted-empty">
-                No reminder emails triggered yet. Click &ldquo;Send Test
-                Reminder&rdquo; above if you have pending tasks today.
+                No reminder emails sent yet. Whenever you have pending tasks at
+                11:00 PM, your reminder will appear here automatically.
               </p>
             ) : (
               <div className="email-logs-list">

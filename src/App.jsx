@@ -538,7 +538,6 @@ export default function App() {
       {emailModalOpen && (
         <EmailModal
           user={user}
-          todayStr={todayStr}
           onClose={() => setEmailModalOpen(false)}
         />
       )}
