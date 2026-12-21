@@ -214,6 +214,13 @@ app.get(
   })
 );
 
+function splitCommaSubtasks(raw) {
+  return String(raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 app.post(
   '/api/tasks',
   asyncHandler(async (req, res) => {
@@ -231,7 +238,7 @@ app.post(
       .map((item) => ({
         title: String(item?.title || '').trim(),
         subtasks: Array.isArray(item?.subtasks)
-          ? item.subtasks.map((s) => String(s || '').trim()).filter(Boolean)
+          ? item.subtasks.flatMap(splitCommaSubtasks)
           : [],
       }))
       .filter((item) => item.title.length > 0);
@@ -337,9 +344,9 @@ app.post(
   asyncHandler(async (req, res) => {
     const taskId = Number(req.params.taskId);
     const userId = Number(req.body?.userId);
-    const title = String(req.body?.title || '').trim();
+    const subtaskTitles = splitCommaSubtasks(req.body?.title);
 
-    if (!taskId || !userId || !title) {
+    if (!taskId || !userId || subtaskTitles.length === 0) {
       return res
         .status(400)
         .json({ error: 'taskId, userId, and subtask title are required.' });
@@ -357,13 +364,16 @@ app.post(
       'SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM subtasks WHERE task_id = ?',
       [taskId]
     );
+    const baseOrder = Number(maxOrderRow?.max_order ?? -1) + 1;
 
     await runTransaction(async () => {
-      await execute(
-        'INSERT INTO subtasks (task_id, title, is_done, sort_order) VALUES (?, ?, 0, ?)',
-        [taskId, title, Number(maxOrderRow?.max_order ?? -1) + 1],
-        { persist: false }
-      );
+      for (let i = 0; i < subtaskTitles.length; i++) {
+        await execute(
+          'INSERT INTO subtasks (task_id, title, is_done, sort_order) VALUES (?, ?, 0, ?)',
+          [taskId, subtaskTitles[i], baseOrder + i],
+          { persist: false }
+        );
+      }
       await execute(
         'UPDATE tasks SET is_done = 0, done_at = NULL WHERE id = ?',
         [taskId],

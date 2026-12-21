@@ -66,7 +66,12 @@ export default function AddTasksModal({ defaultDate, onClose, onSave }) {
     const cleaned = drafts
       .map((d) => ({
         title: d.title.trim(),
-        subtasks: d.subtasks.map((s) => s.trim()).filter(Boolean),
+        subtasks: d.subtasks.flatMap((s) =>
+          s
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean)
+        ),
       }))
       .filter((d) => d.title.length > 0);
 
@@ -160,7 +165,7 @@ export default function AddTasksModal({ defaultDate, onClose, onSave }) {
                         <span className="subtask-dot" />
                         <input
                           type="text"
-                          placeholder={`Subtask ${sIdx + 1}`}
+                          placeholder={`Subtask ${sIdx + 1} (use commas for multiple)`}
                           value={sub}
                           onChange={(e) =>
                             updateSubtaskDraft(draft.key, sIdx, e.target.value)

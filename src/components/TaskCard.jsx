@@ -43,9 +43,11 @@ export default function TaskCard({
 
   async function handleSubmitSubtask(e) {
     e.preventDefault();
-    const trimmed = subTitle.trim();
-    if (!trimmed) return;
-    await onAddSubtask(task.id, trimmed);
+    const hasValidSubtask = subTitle
+      .split(',')
+      .some((part) => part.trim().length > 0);
+    if (!hasValidSubtask) return;
+    await onAddSubtask(task.id, subTitle.trim());
     setSubTitle('');
     setAddingSub(false);
     setExpanded(true);
@@ -199,7 +201,7 @@ export default function TaskCard({
             <form onSubmit={handleSubmitSubtask} className="inline-subtask-form">
               <input
                 type="text"
-                placeholder="Subtask title..."
+                placeholder="Subtask title (comma-separated for multiple)..."
                 value={subTitle}
                 onChange={(e) => setSubTitle(e.target.value)}
                 autoFocus
