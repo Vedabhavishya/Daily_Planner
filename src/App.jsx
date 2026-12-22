@@ -15,6 +15,7 @@ import TaskCard from './components/TaskCard';
 import AddTasksModal from './components/AddTasksModal';
 import CongratsModal from './components/CongratsModal';
 import EmailModal from './components/EmailModal';
+import GoalTrackerView from './components/GoalTrackerView';
 
 const STORAGE_KEY = 'dayspark_user_id';
 
@@ -38,6 +39,7 @@ export default function App() {
 
   const [dashboardTasks, setDashboardTasks] = useState([]);
   const [completedTasks, setCompletedTasks] = useState([]);
+  const [goalTopics, setGoalTopics] = useState([]);
   const [completedSort, setCompletedSort] = useState('desc');
   const [loadingTasks, setLoadingTasks] = useState(false);
 
@@ -58,12 +60,14 @@ export default function App() {
     async (targetUserId, sortDir = completedSort) => {
       if (!targetUserId) return;
       try {
-        const [dashRes, compRes] = await Promise.all([
+        const [dashRes, compRes, goalsRes] = await Promise.all([
           api.getTasks(targetUserId, 'dashboard'),
           api.getTasks(targetUserId, 'completed', sortDir),
+          api.getGoals(targetUserId),
         ]);
         setDashboardTasks(dashRes.tasks || []);
         setCompletedTasks(compRes.tasks || []);
+        setGoalTopics(goalsRes.topics || []);
         if (dashRes.user) setUser(dashRes.user);
         if (dashRes.today) setTodayStr(dashRes.today);
       } catch (err) {
@@ -121,6 +125,7 @@ export default function App() {
     setUser(null);
     setDashboardTasks([]);
     setCompletedTasks([]);
+    setGoalTopics([]);
     setActivePage('dashboard');
   }
 
@@ -270,6 +275,7 @@ export default function App() {
         onLogout={handleLogout}
         todayCount={todayPendingCount}
         dashboardCount={dashboardPendingCount}
+        goalsCount={goalTopics.length}
       />
 
       <main className="main-content">
@@ -448,6 +454,13 @@ export default function App() {
               </div>
             )}
           </section>
+        ) : activePage === 'goals' ? (
+          <GoalTrackerView
+            user={user}
+            topics={goalTopics}
+            onTopicsChange={setGoalTopics}
+            onToast={showToast}
+          />
         ) : (
           <section className="page-section">
             <div className="page-hero">

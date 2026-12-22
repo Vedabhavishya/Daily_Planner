@@ -6,6 +6,7 @@ import {
   Mail,
   CalendarDays,
   ListTodo,
+  Target,
   User as UserIcon,
 } from 'lucide-react';
 
@@ -67,6 +68,7 @@ export default function Header({
   onLogout,
   todayCount,
   dashboardCount,
+  goalsCount,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [streakInfoOpen, setStreakInfoOpen] = useState(false);
@@ -130,6 +132,17 @@ export default function Header({
                 <span>Dashboard</span>
                 {dashboardCount > 0 && (
                   <span className="nav-badge">{dashboardCount}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${activePage === 'goals' ? 'active' : ''}`}
+                onClick={() => onNavigate('goals')}
+              >
+                <Target size={16} />
+                <span>Goal Tracker</span>
+                {goalsCount > 0 && (
+                  <span className="nav-badge">{goalsCount}</span>
                 )}
               </button>
             </nav>
@@ -267,6 +280,17 @@ export default function Header({
           <span>Dashboard</span>
           {dashboardCount > 0 && (
             <span className="mobile-badge">{dashboardCount}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-item ${activePage === 'goals' ? 'active' : ''}`}
+          onClick={() => onNavigate('goals')}
+        >
+          <Target size={18} />
+          <span>Goals</span>
+          {goalsCount > 0 && (
+            <span className="mobile-badge">{goalsCount}</span>
           )}
         </button>
         <button

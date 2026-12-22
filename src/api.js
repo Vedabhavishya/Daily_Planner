@@ -72,4 +72,35 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ userId, targetDate }),
     }),
+
+  // Goal Tracker
+  getGoals: (userId) => request(`/api/goals?userId=${userId}`),
+
+  createGoalTopic: (userId, title, subtopics) =>
+    request('/api/goals', {
+      method: 'POST',
+      body: JSON.stringify({ userId, title, subtopics }),
+    }),
+
+  addGoalSubtopics: (topicId, userId, title) =>
+    request(`/api/goals/${topicId}/subtopics`, {
+      method: 'POST',
+      body: JSON.stringify({ userId, title }),
+    }),
+
+  toggleGoalSubtopic: (subtopicId, userId) =>
+    request(`/api/goal-subtopics/${subtopicId}/toggle`, {
+      method: 'PATCH',
+      body: JSON.stringify({ userId }),
+    }),
+
+  deleteGoalSubtopic: (subtopicId, userId) =>
+    request(`/api/goal-subtopics/${subtopicId}?userId=${userId}`, {
+      method: 'DELETE',
+    }),
+
+  deleteGoalTopic: (topicId, userId) =>
+    request(`/api/goals/${topicId}?userId=${userId}`, {
+      method: 'DELETE',
+    }),
 };

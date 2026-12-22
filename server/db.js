@@ -110,6 +110,25 @@ async function initPostgresSchema() {
       pass TEXT,
       from_email TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS goal_topics (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_goal_topics_user ON goal_topics(user_id);
+
+    CREATE TABLE IF NOT EXISTS goal_subtopics (
+      id SERIAL PRIMARY KEY,
+      topic_id INTEGER NOT NULL REFERENCES goal_topics(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      is_done INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_goal_subtopics_topic ON goal_subtopics(topic_id);
   `);
 }
 
@@ -182,6 +201,25 @@ function initSqliteSchema() {
       pass TEXT,
       from_email TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS goal_topics (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_goal_topics_user ON goal_topics(user_id);
+
+    CREATE TABLE IF NOT EXISTS goal_subtopics (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      topic_id INTEGER NOT NULL REFERENCES goal_topics(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      is_done INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_goal_subtopics_topic ON goal_subtopics(topic_id);
   `);
 }
 

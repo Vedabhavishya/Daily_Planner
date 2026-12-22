@@ -601,6 +601,232 @@ app.post(
   })
 );
 
+// --- Goal Tracker Routes ---
+async function hydrateGoalTopics(topicRows) {
+  if (topicRows.length === 0) return [];
+  const topicIds = topicRows.map((t) => t.id);
+  const placeholders = topicIds.map(() => '?').join(',');
+  const subRows = await queryAll(
+    `SELECT * FROM goal_subtopics WHERE topic_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`,
+    topicIds
+  );
+
+  const subByTopic = new Map();
+  for (const s of subRows) {
+    if (!subByTopic.has(s.topic_id)) subByTopic.set(s.topic_id, []);
+    subByTopic.get(s.topic_id).push({
+      id: s.id,
+      topicId: s.topic_id,
+      title: s.title,
+      isDone: Boolean(s.is_done),
+      sortOrder: s.sort_order,
+    });
+  }
+
+  return topicRows.map((t) => {
+    const subtopics = subByTopic.get(t.id) || [];
+    const totalCount = subtopics.length;
+    const doneCount = subtopics.filter((s) => s.isDone).length;
+    const progressPct =
+      totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+    return {
+      id: t.id,
+      userId: t.user_id,
+      title: t.title,
+      createdAt: t.created_at,
+      subtopics,
+      totalCount,
+      doneCount,
+      progressPct,
+    };
+  });
+}
+
+async function getHydratedGoalTopic(topicId) {
+  const row = await queryOne('SELECT * FROM goal_topics WHERE id = ?', [topicId]);
+  if (!row) return null;
+  const list = await hydrateGoalTopics([row]);
+  return list[0];
+}
+
+app.get(
+  '/api/goals',
+  asyncHandler(async (req, res) => {
+    const userId = Number(req.query.userId);
+    if (!userId) {
+      return res.status(400).json({ error: 'Missing userId.' });
+    }
+    const rows = await queryAll(
+      'SELECT * FROM goal_topics WHERE user_id = ? ORDER BY id DESC',
+      [userId]
+    );
+    return res.json({ topics: await hydrateGoalTopics(rows) });
+  })
+);
+
+app.post(
+  '/api/goals',
+  asyncHandler(async (req, res) => {
+    const userId = Number(req.body?.userId);
+    const title = String(req.body?.title || '').trim();
+    const rawSubtopics = req.body?.subtopics;
+    const subtopics = Array.isArray(rawSubtopics)
+      ? rawSubtopics.flatMap(splitCommaSubtasks)
+      : splitCommaSubtasks(rawSubtopics);
+
+    if (!userId || !title) {
+      return res
+        .status(400)
+        .json({ error: 'Topic name is required.' });
+    }
+    if (subtopics.length === 0) {
+      return res
+        .status(400)
+        .json({ error: 'Please enter at least one comma-separated subtopic.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const topicId = await runTransaction(async () => {
+      const topicRes = await execute(
+        'INSERT INTO goal_topics (user_id, title, created_at) VALUES (?, ?, ?)',
+        [userId, title, nowIso],
+        { persist: false }
+      );
+      const id = topicRes.lastInsertRowid;
+      for (let i = 0; i < subtopics.length; i++) {
+        await execute(
+          'INSERT INTO goal_subtopics (topic_id, title, is_done, sort_order) VALUES (?, ?, 0, ?)',
+          [id, subtopics[i], i],
+          { persist: false }
+        );
+      }
+      return id;
+    });
+
+    return res.status(201).json({ topic: await getHydratedGoalTopic(topicId) });
+  })
+);
+
+app.post(
+  '/api/goals/:topicId/subtopics',
+  asyncHandler(async (req, res) => {
+    const topicId = Number(req.params.topicId);
+    const userId = Number(req.body?.userId);
+    const subtopicTitles = splitCommaSubtasks(req.body?.title);
+
+    if (!topicId || !userId || subtopicTitles.length === 0) {
+      return res
+        .status(400)
+        .json({ error: 'Please enter at least one subtopic.' });
+    }
+
+    const topic = await queryOne(
+      'SELECT * FROM goal_topics WHERE id = ? AND user_id = ?',
+      [topicId, userId]
+    );
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found.' });
+    }
+
+    const maxOrderRow = await queryOne(
+      'SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM goal_subtopics WHERE topic_id = ?',
+      [topicId]
+    );
+    const baseOrder = Number(maxOrderRow?.max_order ?? -1) + 1;
+
+    await runTransaction(async () => {
+      for (let i = 0; i < subtopicTitles.length; i++) {
+        await execute(
+          'INSERT INTO goal_subtopics (topic_id, title, is_done, sort_order) VALUES (?, ?, 0, ?)',
+          [topicId, subtopicTitles[i], baseOrder + i],
+          { persist: false }
+        );
+      }
+    });
+
+    return res.status(201).json({ topic: await getHydratedGoalTopic(topicId) });
+  })
+);
+
+app.patch(
+  '/api/goal-subtopics/:subtopicId/toggle',
+  asyncHandler(async (req, res) => {
+    const subtopicId = Number(req.params.subtopicId);
+    const userId = Number(req.body?.userId);
+    if (!subtopicId || !userId) {
+      return res.status(400).json({ error: 'Missing subtopicId or userId.' });
+    }
+
+    const sub = await queryOne('SELECT * FROM goal_subtopics WHERE id = ?', [
+      subtopicId,
+    ]);
+    if (!sub) {
+      return res.status(404).json({ error: 'Subtopic not found.' });
+    }
+
+    const topic = await queryOne(
+      'SELECT * FROM goal_topics WHERE id = ? AND user_id = ?',
+      [sub.topic_id, userId]
+    );
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found.' });
+    }
+
+    const nextDone = sub.is_done ? 0 : 1;
+    await execute('UPDATE goal_subtopics SET is_done = ? WHERE id = ?', [
+      nextDone,
+      subtopicId,
+    ]);
+
+    return res.json({ topic: await getHydratedGoalTopic(topic.id) });
+  })
+);
+
+app.delete(
+  '/api/goal-subtopics/:subtopicId',
+  asyncHandler(async (req, res) => {
+    const subtopicId = Number(req.params.subtopicId);
+    const userId = Number(req.query.userId || req.body?.userId);
+
+    const sub = await queryOne('SELECT * FROM goal_subtopics WHERE id = ?', [
+      subtopicId,
+    ]);
+    if (!sub) {
+      return res.status(404).json({ error: 'Subtopic not found.' });
+    }
+
+    const topic = await queryOne(
+      'SELECT * FROM goal_topics WHERE id = ? AND user_id = ?',
+      [sub.topic_id, userId]
+    );
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found.' });
+    }
+
+    await execute('DELETE FROM goal_subtopics WHERE id = ?', [subtopicId]);
+    return res.json({ topic: await getHydratedGoalTopic(topic.id) });
+  })
+);
+
+app.delete(
+  '/api/goals/:topicId',
+  asyncHandler(async (req, res) => {
+    const topicId = Number(req.params.topicId);
+    const userId = Number(req.query.userId || req.body?.userId);
+
+    const topic = await queryOne(
+      'SELECT * FROM goal_topics WHERE id = ? AND user_id = ?',
+      [topicId, userId]
+    );
+    if (!topic) {
+      return res.status(404).json({ error: 'Topic not found.' });
+    }
+
+    await execute('DELETE FROM goal_topics WHERE id = ?', [topicId]);
+    return res.json({ ok: true });
+  })
+);
+
 // --- Vercel Cron Endpoints ---
 function verifyCronAuth(req) {
   if (!process.env.CRON_SECRET) return true;
