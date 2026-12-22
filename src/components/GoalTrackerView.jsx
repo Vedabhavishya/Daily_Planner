@@ -9,6 +9,7 @@ import {
   ChevronRight,
   X,
   Sparkles,
+  ArrowUpDown,
 } from 'lucide-react';
 import { api } from '../api';
 
@@ -297,6 +298,8 @@ function GoalTopicCard({
 export default function GoalTrackerView({
   user,
   topics,
+  goalsSort = 'asc',
+  onToggleSort,
   onTopicsChange,
   onToast,
 }) {
@@ -383,14 +386,28 @@ export default function GoalTrackerView({
             subtopics.
           </p>
         </div>
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={() => setModalOpen(true)}
-        >
-          <Plus size={16} />
-          <span>Add Topic</span>
-        </button>
+        <div className="hero-actions-row">
+          {topics.length > 0 && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={onToggleSort}
+            >
+              <ArrowUpDown size={15} />
+              <span>
+                {goalsSort === 'desc' ? 'Newest First' : 'Oldest First'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => setModalOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Add Topic</span>
+          </button>
+        </div>
       </div>
 
       {topics.length > 0 && (
@@ -455,7 +472,9 @@ export default function GoalTrackerView({
           userId={user.id}
           onClose={() => setModalOpen(false)}
           onCreated={(newTopic) => {
-            onTopicsChange((prev) => [newTopic, ...prev]);
+            onTopicsChange((prev) =>
+              goalsSort === 'desc' ? [newTopic, ...prev] : [...prev, newTopic]
+            );
             onToast(`Added topic "${newTopic.title}"`);
           }}
         />

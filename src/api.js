@@ -74,7 +74,8 @@ export const api = {
     }),
 
   // Goal Tracker
-  getGoals: (userId) => request(`/api/goals?userId=${userId}`),
+  getGoals: (userId, sort = 'asc') =>
+    request(`/api/goals?userId=${userId}&sort=${sort}`),
 
   createGoalTopic: (userId, title, subtopics) =>
     request('/api/goals', {

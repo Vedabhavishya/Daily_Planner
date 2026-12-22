@@ -1687,6 +1687,13 @@ input {
 }
 
 /* Goal Tracker */
+.hero-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .text-area-input {
   width: 100%;
   padding: 10px 12px;

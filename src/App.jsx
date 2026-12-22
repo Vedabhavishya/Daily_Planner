@@ -41,6 +41,7 @@ export default function App() {
   const [completedTasks, setCompletedTasks] = useState([]);
   const [goalTopics, setGoalTopics] = useState([]);
   const [completedSort, setCompletedSort] = useState('desc');
+  const [goalsSort, setGoalsSort] = useState('asc');
   const [loadingTasks, setLoadingTasks] = useState(false);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -57,13 +58,13 @@ export default function App() {
   }, []);
 
   const refreshData = useCallback(
-    async (targetUserId, sortDir = completedSort) => {
+    async (targetUserId, sortDir = completedSort, gSort = goalsSort) => {
       if (!targetUserId) return;
       try {
         const [dashRes, compRes, goalsRes] = await Promise.all([
           api.getTasks(targetUserId, 'dashboard'),
           api.getTasks(targetUserId, 'completed', sortDir),
-          api.getGoals(targetUserId),
+          api.getGoals(targetUserId, gSort),
         ]);
         setDashboardTasks(dashRes.tasks || []);
         setCompletedTasks(compRes.tasks || []);
@@ -74,7 +75,7 @@ export default function App() {
         console.error('Failed to refresh tasks:', err);
       }
     },
-    [completedSort]
+    [completedSort, goalsSort]
   );
 
   // Restore saved session on load
@@ -221,7 +222,15 @@ export default function App() {
     const nextSort = completedSort === 'desc' ? 'asc' : 'desc';
     setCompletedSort(nextSort);
     if (user?.id) {
-      await refreshData(user.id, nextSort);
+      await refreshData(user.id, nextSort, goalsSort);
+    }
+  }
+
+  async function handleToggleGoalsSort() {
+    const nextSort = goalsSort === 'asc' ? 'desc' : 'asc';
+    setGoalsSort(nextSort);
+    if (user?.id) {
+      await refreshData(user.id, completedSort, nextSort);
     }
   }
 
@@ -458,6 +467,8 @@ export default function App() {
           <GoalTrackerView
             user={user}
             topics={goalTopics}
+            goalsSort={goalsSort}
+            onToggleSort={handleToggleGoalsSort}
             onTopicsChange={setGoalTopics}
             onToast={showToast}
           />

@@ -656,8 +656,9 @@ app.get(
     if (!userId) {
       return res.status(400).json({ error: 'Missing userId.' });
     }
+    const sortDir = req.query.sort === 'desc' ? 'DESC' : 'ASC';
     const rows = await queryAll(
-      'SELECT * FROM goal_topics WHERE user_id = ? ORDER BY id DESC',
+      `SELECT * FROM goal_topics WHERE user_id = ? ORDER BY id ${sortDir}`,
       [userId]
     );
     return res.json({ topics: await hydrateGoalTopics(rows) });
